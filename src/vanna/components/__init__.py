@@ -22,7 +22,6 @@ from .rich import (
     RichTextComponent,
     # Data
     DataFrameComponent,
-    ChartComponent,
     # Feedback
     NotificationComponent,
     StatusCardComponent,
@@ -65,7 +64,6 @@ __all__ = [
     "RichTextComponent",
     # Rich components - Data
     "DataFrameComponent",
-    "ChartComponent",
     # Rich components - Feedback
     "NotificationComponent",
     "StatusCardComponent",

@@ -40,7 +40,6 @@ class ComponentType(str, Enum):
     # Data components
     TABLE = "table"
     DATAFRAME = "dataframe"
-    CHART = "chart"
     CODE_BLOCK = "code_block"
 
     # Status components

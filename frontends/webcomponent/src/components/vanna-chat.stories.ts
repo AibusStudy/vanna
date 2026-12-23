@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/web-components';
 import { html } from 'lit';
 import './vanna-chat';
 import './vanna-message';
-import './plotly-chart';
 
 const meta: Meta = {
   title: 'Components/VannaChat',

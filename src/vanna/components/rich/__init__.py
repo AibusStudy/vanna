@@ -9,7 +9,6 @@ from .text import RichTextComponent
 # Data components
 from .data import (
     DataFrameComponent,
-    ChartComponent,
 )
 
 # Feedback components
@@ -56,7 +55,6 @@ __all__ = [
     "RichTextComponent",
     # Data
     "DataFrameComponent",
-    "ChartComponent",
     # Feedback
     "NotificationComponent",
     "StatusCardComponent",

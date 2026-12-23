@@ -2,12 +2,11 @@
 Claude example using the SQL query tool with the Chinook database.
 
 This example demonstrates using the RunSqlTool with SqliteRunner and Claude's AI
-to intelligently query and analyze the Chinook database, with automatic visualization support.
+to intelligently query and analyze the Chinook database.
 
 Requirements:
 - ANTHROPIC_API_KEY environment variable or .env file
 - anthropic package: pip install -e .[anthropic]
-- plotly package: pip install -e .[visualization]
 
 Usage:
   PYTHONPATH=. python vanna/examples/claude_sqlite_example.py
@@ -58,7 +57,6 @@ async def main() -> None:
     from vanna.integrations.sqlite import SqliteRunner
     from vanna.tools import (
         RunSqlTool,
-        VisualizeDataTool,
         LocalFileSystem,
     )
 
@@ -90,16 +88,6 @@ async def main() -> None:
     sql_tool = RunSqlTool(sql_runner=sqlite_runner, file_system=file_system)
     tool_registry.register(sql_tool)
 
-    # Register visualization tool
-    try:
-        viz_tool = VisualizeDataTool(file_system=file_system)
-        tool_registry.register(viz_tool)
-        print("Visualization tool enabled")
-    except ImportError:
-        print(
-            "[warn] Plotly not installed. Visualization tool disabled. Install with: pip install -e .[visualization]"
-        )
-
     user_resolver = CookieEmailUserResolver()
 
     agent = Agent(
@@ -124,7 +112,7 @@ async def main() -> None:
         "What's the total number of tracks in the database?",
         "Find the top 5 artists by number of albums",
         "What's the average invoice total?",
-        "Get data on the top 10 longest tracks and then visualize it",
+        "Get data on the top 10 longest tracks",
     ]
 
     print("\n" + "=" * 60)
@@ -132,7 +120,6 @@ async def main() -> None:
     print("=" * 60)
     print("This demo shows Claude querying the Chinook music database.")
     print("Claude will intelligently construct SQL queries to answer questions")
-    print("and can create visualizations of the results.")
     print()
 
     for i, question in enumerate(sample_questions, 1):
@@ -187,7 +174,6 @@ def create_demo_agent() -> "Agent":
     from vanna.integrations.sqlite import SqliteRunner
     from vanna.tools import (
         RunSqlTool,
-        VisualizeDataTool,
         LocalFileSystem,
     )
 
@@ -214,13 +200,6 @@ def create_demo_agent() -> "Agent":
     sqlite_runner = SqliteRunner(database_path=database_path)
     sql_tool = RunSqlTool(sql_runner=sqlite_runner, file_system=file_system)
     tool_registry.register(sql_tool)
-
-    # Register visualization tool if available
-    try:
-        viz_tool = VisualizeDataTool(file_system=file_system)
-        tool_registry.register(viz_tool)
-    except ImportError:
-        pass  # Visualization tool not available
 
     user_resolver = CookieEmailUserResolver()
 

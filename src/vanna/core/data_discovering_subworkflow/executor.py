@@ -137,7 +137,7 @@ class DataDiscoverSubWorkflowExecutor:
         errors = list(state.errors)
         if extra_errors:
             errors.extend(extra_errors)
-        final_status = "failed" if status == "success" and errors and state.metadata_output is None else status
+        final_status = "failed" if state.failure_type else status
 
         logger.debug(
             "Data-Discovering workflow finalized",

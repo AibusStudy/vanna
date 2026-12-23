@@ -52,7 +52,7 @@ dataset:
       user_groups: ["user", "analyst"]
       message: "Show me the trend of monthly sales over the past year"
       expected_outcome:
-        tools_called: ["generate_sql", "execute_query", "visualize_data"]
+        tools_called: ["generate_sql", "execute_query"]
         final_answer_contains: ["SELECT", "GROUP BY", "month"]
         max_execution_time_ms: 7000
       metadata:

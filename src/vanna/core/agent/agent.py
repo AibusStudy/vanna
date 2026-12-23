@@ -827,9 +827,8 @@ class Agent:
                     yield ui_component
 
                 # MainWorkflowExecutor owns the complete fixed SQL pipeline.
-                # A final state means SQL generation, execution, and optional
-                # visualization are complete, so the legacy agentic tool loop
-                # must not run.
+                # A final state means SQL generation and execution are complete,
+                # so the legacy agentic tool loop must not run.
                 if main_workflow_turn_state.stage == "final":
                     final_message = main_workflow_turn_state.result.get("message")
                     if isinstance(final_message, str) and final_message:
@@ -2077,18 +2076,15 @@ You can:
                 "search_saved_correct_tool_uses",
                 "csv_to_json",
                 "run_sql",
-                "visualize_data",
             },
             "sql_regeneration": {
                 "search_business_metadata",
                 "search_saved_correct_tool_uses",
                 "csv_to_json",
                 "run_sql",
-                "visualize_data",
             },
             "successful_query_save": {
                 "save_question_tool_args",
-                "visualize_data",
             },
             "final_answer": set(),
         }

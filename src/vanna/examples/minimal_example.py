@@ -12,8 +12,6 @@ from vanna.integrations.sqlite import SqliteRunner
 from vanna.integrations.local import LocalFileSystem
 from vanna.tools import (
     RunSqlTool,
-    # Visualization
-    VisualizeDataTool,
     # Python execution
     RunPythonFileTool,
     PipInstallTool,
@@ -48,10 +46,7 @@ def create_demo_agent() -> Agent:
         )
     )
 
-    # 2. Add visualization - create charts from data
-    tools.register(VisualizeDataTool(file_system=file_system))
-
-    # 3. Add Python execution - build dashboards with artifacts
+    # 2. Add Python execution
     # tools.register(RunPythonFileTool(file_system=file_system))
     # tools.register(PipInstallTool(file_system=file_system))
 

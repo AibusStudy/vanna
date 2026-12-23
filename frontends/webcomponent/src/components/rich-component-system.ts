@@ -26,7 +26,7 @@ export interface ArtifactOpenedEventDetail {
 
   // Artifact content
   content: string; // Full HTML/SVG/JS content
-  type: 'html' | 'svg' | 'visualization' | 'interactive' | 'd3' | 'threejs';
+  type: 'html' | 'svg' | 'interactive';
   title?: string;
   description?: string;
 
@@ -1310,70 +1310,6 @@ export class ButtonGroupComponentRenderer extends BaseComponentRenderer {
   }
 }
 
-// Chart component renderer (for Plotly charts)
-export class ChartComponentRenderer extends BaseComponentRenderer {
-  render(component: RichComponent): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'rich-component rich-chart';
-    container.dataset.componentId = component.id;
-
-    // The ChartComponent.data field contains the Plotly figure directly
-    // Structure: component.data = { data: [...traces...], layout: {...}, title: "...", config: {...} }
-    const { data: plotlyData, layout, title, config = {} } = component.data;
-
-    console.log('ChartComponentRenderer: Received component.data:', component.data);
-    console.log('ChartComponentRenderer: plotlyData:', plotlyData);
-    console.log('ChartComponentRenderer: layout:', layout);
-
-    // Check if we have a valid Plotly figure structure
-    if (plotlyData && Array.isArray(plotlyData) && layout) {
-      // Create plotly-chart web component
-      const chartElement = document.createElement('plotly-chart') as any;
-
-      // Set theme to match current theme
-      const vannaChat = document.querySelector('vanna-chat');
-      if (vannaChat) {
-        chartElement.theme = vannaChat.getAttribute('theme') || 'dark';
-      }
-
-      // Wrap in container with optional title
-      if (title) {
-        container.innerHTML = `
-          <div class="chart-header">
-            <h3 class="chart-title">${title}</h3>
-          </div>
-          <div class="chart-content"></div>
-        `;
-        container.querySelector('.chart-content')?.appendChild(chartElement);
-      } else {
-        container.appendChild(chartElement);
-      }
-
-      // Set data AFTER the element is in the DOM
-      // This ensures the web component is fully initialized
-      requestAnimationFrame(() => {
-        chartElement.data = plotlyData; // Plotly traces (array)
-        chartElement.layout = layout; // Plotly layout (object)
-        chartElement.config = config;
-
-        console.log('ChartComponentRenderer: Set properties after DOM attachment');
-        console.log('ChartComponentRenderer: chartElement.data:', chartElement.data);
-        console.log('ChartComponentRenderer: chartElement.layout:', chartElement.layout);
-      });
-    } else {
-      // Fallback for invalid chart data
-      container.innerHTML = `
-        <div class="chart-error">
-          <p>Invalid chart data format</p>
-          <pre>${JSON.stringify(component.data, null, 2).substring(0, 200)}...</pre>
-        </div>
-      `;
-    }
-
-    return container;
-  }
-}
-
 // Artifact component renderer
 export class ArtifactComponentRenderer extends BaseComponentRenderer {
   private defaultPrevented = false;
@@ -1528,20 +1464,7 @@ export class ArtifactComponentRenderer extends BaseComponentRenderer {
   }
 
   private generateStandaloneHTML(component: RichComponent): string {
-    const { content, title, dependencies = [] } = component.data;
-
-    let dependenciesHTML = '';
-
-    // Add common CDN links for dependencies
-    if (dependencies.includes('d3')) {
-      dependenciesHTML += '<script src="https://d3js.org/d3.v7.min.js"></script>\n';
-    }
-    if (dependencies.includes('plotly')) {
-      dependenciesHTML += '<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>\n';
-    }
-    if (dependencies.includes('three') || dependencies.includes('threejs')) {
-      dependenciesHTML += '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>\n';
-    }
+    const { content, title } = component.data;
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -1549,7 +1472,6 @@ export class ArtifactComponentRenderer extends BaseComponentRenderer {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${title || 'Artifact'}</title>
-    ${dependenciesHTML}
     <style>
         body {
             margin: 0;
@@ -1710,7 +1632,6 @@ export class ComponentRegistry {
     this.register('status_indicator', new StatusIndicatorComponentRenderer());
     this.register('text', new TextComponentRenderer());
     this.register('dataframe', new DataFrameComponentRenderer());
-    this.register('chart', new ChartComponentRenderer());
 
     // Register interactive component renderers
     this.register('button', new ButtonComponentRenderer());

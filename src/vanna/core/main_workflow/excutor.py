@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -13,12 +12,6 @@ from typing import Any, Callable, Optional
 from vanna.core.llm import LlmMessage, LlmRequest
 from vanna.core.tool import ToolCall
 from vanna.capabilities.sql_runner.statement import get_statement_type
-from vanna.components import (
-    StatusCardComponent,
-    Task,
-    TaskTrackerUpdateComponent,
-    UiComponent,
-)
 
 from vanna.core.question_understanding_subworkflow import (
     QuestUnderstand_Input,
@@ -36,23 +29,6 @@ except ImportError:
 from .state import CsvRequestState, MainWorkflowInput, MainWorkflowTurnState
 
 logger = logging.getLogger(__name__)
-
-FB1_FAILURE_TYPES = {
-    "intent_classification_failed",
-    "time_normalization_failed",
-    "time_metadata_validation_failed",
-    "question_structuring_failed",
-    "search_queries_generation_failed",
-}
-
-JSON_RETRY_FAILURE_TYPES = {
-    "json_validation_failed",
-    "json_validation_retry_exceeded",
-}
-
-FB2_DATA_DISCOVERY_FAILURE_TYPES = {"metadata_execution_error"}
-FB2_QUESTION_UNDERSTANDING_FAILURE_TYPES = {"metadata_semantic_mismatch"}
-
 
 def _find_turnstate_log_dir() -> Path:
     env_path = os.getenv("GENSQL_TURNSTATE_LOG_DIR")
@@ -264,12 +240,12 @@ class MainWorkflowExecutor:
             _log_turn_state("csv_request_unresolved", state)
             return state
 
-        await self._run_question_understanding_with_fb1(input, state)
+        await self._run_question_understanding(input, state)
         _log_turn_state("question_understanding_saved", state)
 
         is_non_sql_intent = self._is_non_sql_intent(state)
         if self._should_run_data_discovery(state):
-            await self._run_data_discovery_with_fb2(input, state)
+            await self._run_data_discovery(input, state)
             _log_turn_state("data_discovery_saved", state)
         else:
             state.subflow("data_discovery").status = "skipped"
@@ -299,7 +275,7 @@ class MainWorkflowExecutor:
         input: MainWorkflowInput,
         state: MainWorkflowTurnState,
     ) -> None:
-        """Generate, validate, execute, and visualize SQL without an agent loop."""
+        """Generate, validate, and execute SQL without an agent loop."""
         if state.operation == "clarification_required":
             state.stage = "final"
             return
@@ -441,14 +417,9 @@ class MainWorkflowExecutor:
                         state.result["csv_name"] = metadata.get("output_file")
                         state.result["row_count"] = metadata.get("row_count")
                         state.result["columns"] = list(metadata.get("columns") or [])
-                        visualized = await self._visualize_sql_result(input, state)
                         sql_subflow.current_node = None
                         state.result["status"] = "success"
-                        state.result["message"] = (
-                            "SQL query and visualization completed successfully."
-                            if visualized
-                            else "SQL query completed successfully; no visualization was produced."
-                        )
+                        state.result["message"] = "SQL query completed successfully."
                         state.stage = "final"
                         state.operation = "final_response_ready"
                         return
@@ -469,101 +440,6 @@ class MainWorkflowExecutor:
         sql_subflow.current_node = None
         sql_subflow.errors.append(last_error or "SQL processing failed")
         self._fail_fixed_pipeline(state, last_error or "SQL processing failed")
-
-    async def _visualize_sql_result(
-        self,
-        input: MainWorkflowInput,
-        state: MainWorkflowTurnState,
-    ) -> bool:
-        visualization = state.subflow("visualization")
-        visualization.current_node = "visualize_data"
-        visualization.visited_nodes.append("visualize_data")
-        state.stage = "visualization"
-        state.operation = "visualize_data"
-
-        visualization_task = Task(
-            title="시각화 실행",
-            description="SQL 실행 결과를 Matplotlib 차트로 변환합니다.",
-            status="in_progress",
-        )
-        visualization_status = StatusCardComponent(
-            title="시각화 실행",
-            status="running",
-            description="SQL 실행 결과를 시각화하고 있습니다.",
-            icon="📊",
-            metadata={"tool_name": "visualize_data"},
-        )
-        state.ui_components.extend(
-            [
-                UiComponent(
-                    rich_component=TaskTrackerUpdateComponent.add_task(
-                        visualization_task
-                    )
-                ),
-                UiComponent(rich_component=visualization_status),
-            ]
-        )
-
-        filename = state.result.get("csv_name")
-        if not isinstance(filename, str) or not filename:
-            visualization.status = "skipped"
-            visualization.current_node = None
-            state.ui_components.extend(
-                [
-                    UiComponent(
-                        rich_component=TaskTrackerUpdateComponent.update_task(
-                            visualization_task.id,
-                            status="error",
-                            detail="시각화할 SQL 결과 파일이 없습니다.",
-                        )
-                    ),
-                    UiComponent(
-                        rich_component=visualization_status.set_status(
-                            "warning",
-                            "시각화할 SQL 결과 파일이 없어 단계를 건너뛰었습니다.",
-                        )
-                    ),
-                ]
-            )
-            return False
-
-        result = await self.tool_registry.execute(
-            ToolCall(
-                id=f"visualize_{uuid.uuid4().hex[:8]}",
-                name="visualize_data",
-                arguments={"filename": filename, "title": input.original_message},
-            ),
-            input.tool_context,
-        )
-        visualization.status = "success" if result.success else "failed"
-        visualization.current_node = None
-        if not result.success:
-            visualization.errors.append(result.error or result.result_for_llm)
-        if result.ui_component is not None:
-            state.ui_components.append(result.ui_component)
-        completion_description = (
-            "Matplotlib 시각화가 완료되었습니다."
-            if result.success
-            else f"시각화에 실패했습니다: {result.error or result.result_for_llm}"
-        )
-        state.ui_components.extend(
-            [
-                UiComponent(
-                    rich_component=TaskTrackerUpdateComponent.update_task(
-                        visualization_task.id,
-                        status="completed" if result.success else "error",
-                        detail=completion_description,
-                    )
-                ),
-                UiComponent(
-                    rich_component=visualization_status.set_status(
-                        "success" if result.success else "error",
-                        completion_description,
-                    )
-                ),
-            ]
-        )
-        return result.success
 
     @staticmethod
     def _fail_fixed_pipeline(state: MainWorkflowTurnState, message: str) -> None:
@@ -601,28 +477,13 @@ class MainWorkflowExecutor:
             and intent != "sql"
         )
 
-    async def _run_question_understanding_with_fb1(
+    async def _run_question_understanding(
         self,
         input: MainWorkflowInput,
         state: MainWorkflowTurnState,
     ) -> dict[str, Any]:
         result_metadata = await self._run_question_understanding_once(input, state)
-        failure_type = self._failure_type(result_metadata)
-
-        if (
-            result_metadata.get("status") == "failed"
-            and failure_type in FB1_FAILURE_TYPES
-            and state.fallback_state.can_use_fb1()
-        ):
-            feedback = self._build_fb1_feedback(result_metadata)
-            state.fallback_state.mark_fb1(feedback)
-            _log_turn_state("fb1_marked", state)
-            result_metadata = await self._run_question_understanding_once(input, state)
-
-        if (
-            result_metadata.get("status") == "failed"
-            and not self._is_json_validation_recovery_result(result_metadata)
-        ):
+        if result_metadata.get("status") == "failed":
             self._assign_clarification_result(
                 state,
                 failed_subflow="question_understanding",
@@ -652,11 +513,7 @@ class MainWorkflowExecutor:
                 original_message=input.original_message,
                 system_prompt=input.system_prompt,
                 tool_names=[tool.name for tool in input.tool_schemas],
-                metadata={
-                    **input.metadata,
-                    "fallback_state": state.fallback_state.snapshot(),
-                    "fallback_feedback": state.fallback_state.active_feedback,
-                },
+                metadata=dict(input.metadata),
             )
             result = await self.question_understanding_executor.run(workflow_input)
             self._collect_ui_component(state, result)
@@ -693,99 +550,21 @@ class MainWorkflowExecutor:
             _log_turn_state("question_understanding_error_assigned", state)
             return result_metadata
 
-    async def _run_data_discovery_with_fb2(
+    async def _run_data_discovery(
         self,
         input: MainWorkflowInput,
         state: MainWorkflowTurnState,
     ) -> dict[str, Any]:
         result_metadata = await self._run_data_discovery_once(input, state)
-        failure_type = self._failure_type(result_metadata)
-
-        if result_metadata.get("status") != "failed":
-            return result_metadata
-
-        if failure_type in FB2_DATA_DISCOVERY_FAILURE_TYPES:
-            if state.fallback_state.can_use_fb2():
-                feedback = self._build_fb2_feedback(
-                    result_metadata,
-                    next_action="retry_data_discovery",
-                    target_nodes=["metadata_search"],
-                )
-                state.fallback_state.mark_fb2(feedback)
-                _log_turn_state("fb2_marked_retry_data_discovery", state)
-                retry_result = await self._run_data_discovery_once(
-                    input,
-                    state,
-                    structured_output_override=self._original_question_structured_output(state),
-                    continue_with_warning=True,
-                )
-                if (
-                    retry_result.get("status") == "failed"
-                    and self._failure_type(retry_result) == "metadata_execution_error"
-                ):
-                    self._convert_metadata_execution_error_to_warning(state, retry_result)
-                return retry_result
-
-            self._convert_metadata_execution_error_to_warning(state, result_metadata)
-            return result_metadata
-
-        if failure_type in FB2_QUESTION_UNDERSTANDING_FAILURE_TYPES:
-            if state.fallback_state.can_use_fb2():
-                feedback = self._build_fb2_feedback(
-                    result_metadata,
-                    next_action="retry_question_understanding",
-                    target_nodes=["question_structuring", "search_queries"],
-                )
-                state.fallback_state.mark_fb2(feedback)
-                _log_turn_state("fb2_marked_retry_question_understanding", state)
-                question_result = await self._run_question_understanding_once(input, state)
-                if self._should_run_data_discovery(state):
-                    retry_result = await self._run_data_discovery_once(input, state)
-                    if retry_result.get("status") == "failed":
-                        retry_failure_type = self._failure_type(retry_result)
-                        if retry_failure_type == "metadata_execution_error":
-                            self._convert_metadata_execution_error_to_warning(state, retry_result)
-                        else:
-                            self._assign_clarification_result(
-                                state,
-                                failed_subflow="data_discovery",
-                                result_metadata=retry_result,
-                            )
-                    return retry_result
-                self._assign_clarification_result(
-                    state,
-                    failed_subflow="question_understanding",
-                    result_metadata=question_result,
-                )
-                return question_result
-
-            self._assign_clarification_result(
-                state,
-                failed_subflow="data_discovery",
-                result_metadata=result_metadata,
-            )
-            return result_metadata
-
-        self._assign_clarification_result(
-            state,
-            failed_subflow="data_discovery",
-            result_metadata=result_metadata,
-        )
+        if result_metadata.get("status") == "failed":
+            state.operation = "context_enrichment_ready"
         return result_metadata
 
     async def _run_data_discovery_once(
         self,
         input: MainWorkflowInput,
         state: MainWorkflowTurnState,
-        *,
-        structured_output_override: dict[str, Any] | None = None,
-        continue_with_warning: bool = False,
     ) -> dict[str, Any]:
-        metadata_recovery = self._is_json_validation_recovery(state)
-        if metadata_recovery:
-            state.metadata["searches"] = []
-            structured_output_override = self._json_validation_recovery_structured_output(state)
-
         subflow_state = state.subflow("data_discovery")
         state.stage = "data_discovery"
         state.operation = "run_data_discovery"
@@ -795,22 +574,15 @@ class MainWorkflowExecutor:
             return {"status": "skipped"}
 
         try:
-            workflow_input = self._build_data_discovery_input(
-                state,
-                structured_output_override=structured_output_override,
-            )
+            workflow_input = self._build_data_discovery_input(state)
             result = await self._run_data_discovery_executor(workflow_input, input, state)
             self._collect_ui_component(state, result)
             result_metadata = self._to_metadata(result)
 
             self._apply_data_discovery_result(state, result_metadata)
-            if metadata_recovery:
-                state.metadata["searches"] = []
             _log_turn_state("data_discovery_result_assigned", state)
 
             subflow_state.status = result_metadata.get("status", "success")
-            if continue_with_warning and self._failure_type(result_metadata) == "metadata_execution_error":
-                subflow_state.status = "success"
             subflow_state.errors = list(result_metadata.get("errors", []))
             subflow_state.retry_counts = dict(result_metadata.get("retry_counts", {}))
             subflow_state.failed_node_id = result_metadata.get("failed_node_id")
@@ -826,7 +598,19 @@ class MainWorkflowExecutor:
                 "exception_type": type(exc).__name__,
                 "message": str(exc),
             }
-            state.metadata = {"searches": [], "candidates": [], "selected": []}
+            state.metadata = {
+                "searches": [],
+                "candidates": [],
+                "selected": [],
+                "discovery_failures": [
+                    {
+                        "stage": "metadata_search",
+                        "source": "data_discovery_subworkflow",
+                        "failure_type": "metadata_execution_error",
+                        "detail": dict(subflow_state.failure_detail),
+                    }
+                ],
+            }
             state.fewshot = []
             result_metadata = {
                 "status": "failed",
@@ -840,51 +624,18 @@ class MainWorkflowExecutor:
     def _build_data_discovery_input(
         self,
         state: MainWorkflowTurnState,
-        *,
-        structured_output_override: dict[str, Any] | None = None,
     ) -> Any:
         if DataDiscover_Input is None:
             return None
 
         question_subflow = state.subflow("question_understanding")
-        structured_output = structured_output_override or state.structured_question
-        metadata_recovery = (
-            structured_output_override is not None
-            and self._is_json_validation_recovery(state)
-        )
+        structured_output = state.structured_question
         return DataDiscover_Input(
-            status="success" if metadata_recovery else question_subflow.status,
+            status=question_subflow.status,
             intent=structured_output.get("intent"),
             structured_output=structured_output,
             errors=question_subflow.errors,
             retry_counts=question_subflow.retry_counts,
-        )
-
-    @staticmethod
-    def _is_json_validation_retry_exceeded(errors: list[str]) -> bool:
-        error_text = "\n".join(str(error) for error in errors)
-        return (
-            "JSON_VALIDATION_FAILED: Generated JSON validation failed after retry limit."
-            in error_text
-        )
-
-    def _is_json_validation_recovery_result(self, result_metadata: dict[str, Any]) -> bool:
-        return (
-            self._failure_type(result_metadata) == "json_validation_retry_exceeded"
-            or self._is_json_validation_retry_exceeded(
-                list(result_metadata.get("errors", []))
-            )
-        )
-
-    def _is_json_validation_recovery(self, state: MainWorkflowTurnState) -> bool:
-        question_subflow = state.subflow("question_understanding")
-        return (
-            question_subflow.status == "failed"
-            and (
-                question_subflow.failure_type == "json_validation_retry_exceeded"
-                or self._is_json_validation_retry_exceeded(question_subflow.errors)
-            )
-            and bool(state.original_question.strip())
         )
 
     async def _run_data_discovery_executor(
@@ -912,14 +663,7 @@ class MainWorkflowExecutor:
         ):
             return True
 
-        return (
-            question_subflow.status == "failed"
-            and (
-                question_subflow.failure_type == "json_validation_retry_exceeded"
-                or self._is_json_validation_retry_exceeded(question_subflow.errors)
-            )
-            and bool(state.original_question.strip())
-        )
+        return False
 
     def _apply_data_discovery_result(
         self,
@@ -936,79 +680,9 @@ class MainWorkflowExecutor:
             ),
             "candidates": self._extract_metadata_candidates(metadata_output),
             "selected": list(state.metadata.get("selected", [])),
+            "discovery_failures": self._discovery_failures(result_metadata),
         }
         state.fewshot = self._extract_fewshot_examples(fewshot_output)
-
-    def _original_question_structured_output(self, state: MainWorkflowTurnState) -> dict[str, Any]:
-        return {
-            "intent": "sql",
-            "question": state.original_question,
-            "original_question": state.original_question,
-        }
-
-    def _json_validation_recovery_structured_output(
-        self,
-        state: MainWorkflowTurnState,
-    ) -> dict[str, Any]:
-        structured_output = {
-            key: value
-            for key, value in state.structured_question.items()
-            if key not in {"search_plan", "search_queries"}
-        }
-        question_subflow = state.subflow("question_understanding")
-        error_message = self._json_validation_recovery_error_message(question_subflow)
-        structured_output.update(
-            {
-                "intent": "sql",
-                "question": state.original_question,
-                "original_question": state.original_question,
-                "metadata_discovery_recovery": {
-                    "source_subflow": "question_understanding",
-                    "source_node_id": question_subflow.failed_node_id,
-                    "failure_type": question_subflow.failure_type,
-                    "error_message": error_message,
-                },
-            }
-        )
-        if error_message:
-            structured_output["metadata_discovery_question"] = (
-                f"{state.original_question}\n\n"
-                f"JSON validation error: {error_message}"
-            )
-        return structured_output
-
-    @staticmethod
-    def _json_validation_recovery_error_message(subflow_state: Any) -> str | None:
-        failure_detail = getattr(subflow_state, "failure_detail", None)
-        if isinstance(failure_detail, dict):
-            error = failure_detail.get("error")
-            if isinstance(error, str) and error.strip():
-                return error.strip()
-        for error in getattr(subflow_state, "errors", []) or []:
-            if isinstance(error, str) and error.strip():
-                return error.strip()
-        return None
-
-    def _convert_metadata_execution_error_to_warning(
-        self,
-        state: MainWorkflowTurnState,
-        result_metadata: dict[str, Any],
-    ) -> None:
-        errors = list(result_metadata.get("errors", []))
-        warning = (
-            "\n".join(str(error) for error in errors)
-            if errors
-            else "metadata_execution_error"
-        )
-        state.result["message"] = (
-            f"{warning}\n"
-            "위 에러로 인해 metadata 검색을 완료하지 못했습니다.\n"
-            "[필수 규칙] run_sql을 호출하기 전에 반드시 search_business_metadata tool을 먼저 호출해 "
-            "전체 table metadata와 column metadata를 다시 검색하세요. "
-            "이 규칙을 만족하기 전에는 SQL 생성/검증/실행을 진행하면 안 됩니다."
-        )
-        state.operation = "continue_with_warning"
-        state.subflow("data_discovery").status = "success"
 
     @staticmethod
     def _collect_ui_component(state: MainWorkflowTurnState, result: Any) -> None:
@@ -1036,42 +710,36 @@ class MainWorkflowExecutor:
         )
 
     @staticmethod
-    def _build_fb1_feedback(result_metadata: dict[str, Any]) -> dict[str, Any]:
-        failure_type = MainWorkflowExecutor._failure_type(result_metadata) or "question_understanding_failed"
-        return {
-            "fallback_id": "FB1",
-            "failed_subflow": "question_understanding",
-            "failed_node_id": result_metadata.get("failed_node_id"),
-            "reason": failure_type,
-            "next_action": "retry_question_understanding",
-            "feedback": {
-                "reason": failure_type,
-                "errors": list(result_metadata.get("errors", [])),
-                "failure_detail": result_metadata.get("failure_detail"),
-            },
-        }
+    def _discovery_failures(result_metadata: dict[str, Any]) -> list[dict[str, Any]]:
+        failures: list[dict[str, Any]] = []
+        failure_type = MainWorkflowExecutor._failure_type(result_metadata)
+        if failure_type:
+            failures.append(
+                {
+                    "stage": "metadata_search",
+                    "source": (
+                        "semantic_layer"
+                        if failure_type == "metadata_semantic_mismatch"
+                        else "metadata_search"
+                    ),
+                    "failure_type": failure_type,
+                    "failed_node_id": result_metadata.get("failed_node_id"),
+                    "detail": result_metadata.get("failure_detail"),
+                    "errors": list(result_metadata.get("errors", [])),
+                }
+            )
 
-    @staticmethod
-    def _build_fb2_feedback(
-        result_metadata: dict[str, Any],
-        *,
-        next_action: str,
-        target_nodes: list[str],
-    ) -> dict[str, Any]:
-        failure_type = MainWorkflowExecutor._failure_type(result_metadata) or "data_discovery_failed"
-        return {
-            "fallback_id": "FB2",
-            "failed_subflow": "data_discovery",
-            "failed_node_id": result_metadata.get("failed_node_id"),
-            "reason": failure_type,
-            "next_action": next_action,
-            "feedback": {
-                "reason": failure_type,
-                "target_nodes": target_nodes,
-                "errors": list(result_metadata.get("errors", [])),
-                "failure_detail": result_metadata.get("failure_detail"),
-            },
-        }
+        fewshot_output = result_metadata.get("fewshot_output")
+        if isinstance(fewshot_output, dict) and fewshot_output.get("status") == "failed":
+            failures.append(
+                {
+                    "stage": "fewshot_search",
+                    "source": "agent_memory",
+                    "failure_type": fewshot_output.get("failure_type", "fewshot_search_failed"),
+                    "detail": fewshot_output.get("failure_detail"),
+                }
+            )
+        return failures
 
     @staticmethod
     def _failure_type(result_metadata: dict[str, Any]) -> str | None:

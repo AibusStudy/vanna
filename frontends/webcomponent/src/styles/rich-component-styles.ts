@@ -688,42 +688,6 @@ export const richComponentStyles = css`
     padding: 0;
   }
 
-  /* Chart */
-  .rich-chart {
-    padding: var(--vanna-space-4);
-  }
-
-  .chart-header {
-    margin-bottom: var(--vanna-space-3);
-  }
-
-  .chart-title {
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--vanna-foreground-default);
-    margin: 0;
-  }
-
-  .chart-content {
-    min-height: 300px;
-  }
-
-  .chart-error {
-    padding: var(--vanna-space-4);
-    background: var(--vanna-accent-negative-subtle);
-    border-radius: var(--vanna-border-radius-md);
-    color: var(--vanna-accent-negative-default);
-  }
-
-  .chart-error pre {
-    margin-top: var(--vanna-space-2);
-    padding: var(--vanna-space-2);
-    background: var(--vanna-background-lower);
-    border-radius: var(--vanna-border-radius-sm);
-    font-size: 0.75rem;
-    overflow-x: auto;
-  }
-
   /* DataFrameComponent */
   .rich-dataframe {
     overflow: hidden;

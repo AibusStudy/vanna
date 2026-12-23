@@ -112,7 +112,7 @@ async def demonstrate_setup_scenarios():
                 print(f"  📝 {comp.content[:100]}...")
 
     print("\n" + "=" * 60)
-    print("SCENARIO 3: Complete Setup (SQL + Memory + Visualization)")
+    print("SCENARIO 3: Complete Setup (SQL + Memory)")
     print("=" * 60)
 
     # Complete tool registry
@@ -131,11 +131,6 @@ async def demonstrate_setup_scenarios():
     save_tool = ListFilesTool()
     save_tool.name = "save_question_tool_args"
     complete_registry.register(save_tool)
-
-    # Mock visualization tool
-    viz_tool = ListFilesTool()
-    viz_tool.name = "visualize_data"
-    complete_registry.register(viz_tool)
 
     agent_complete = Agent(
         llm_service=llm_service,

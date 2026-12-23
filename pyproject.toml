@@ -24,7 +24,6 @@ dependencies = [
     "httpx>=0.28.0",
     "PyYAML",
     "plotly",
-    "matplotlib",
     "tabulate",
     "sqlparse",
     "sqlalchemy",

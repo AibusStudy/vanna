@@ -1,4 +1,4 @@
-"""Tests for the fixed SQL execution and visualization pipeline."""
+"""Tests for the fixed SQL execution pipeline."""
 
 from copy import deepcopy
 from types import SimpleNamespace
@@ -10,7 +10,6 @@ from vanna.core.main_workflow.excutor import MainWorkflowExecutor
 from vanna.core.main_workflow.state import MainWorkflowInput
 from vanna.core.tool import ToolCall, ToolResult, ToolSchema
 from vanna.core.user import User
-from vanna.components import StatusCardComponent, TaskTrackerUpdateComponent
 from vanna.integrations.openai import OpenAILlmService
 
 
@@ -52,7 +51,7 @@ class RecordingRegistry:
                     "columns": ["region", "sales"],
                 },
             )
-        return ToolResult(success=True, result_for_llm="visualized")
+        raise AssertionError(f"Unexpected tool call: {call.name}")
 
 
 def workflow_input():
@@ -63,20 +62,13 @@ def workflow_input():
         request_id="request",
         original_message="Show sales by region",
         system_prompt="You generate SQL.",
-        tool_schemas=[
-            ToolSchema(name="run_sql", description="Run SQL", parameters={}),
-            ToolSchema(
-                name="visualize_data",
-                description="Visualize CSV",
-                parameters={},
-            ),
-        ],
+        tool_schemas=[ToolSchema(name="run_sql", description="Run SQL", parameters={})],
         tool_context=SimpleNamespace(user=user, metadata={}),
     )
 
 
 @pytest.mark.asyncio
-async def test_fixed_pipeline_executes_sql_then_visualization() -> None:
+async def test_fixed_pipeline_finishes_after_sql_execution() -> None:
     registry = RecordingRegistry()
     llm = SqlLlm("SELECT region, SUM(sales) FROM orders GROUP BY region")
     executor = MainWorkflowExecutor(
@@ -86,7 +78,7 @@ async def test_fixed_pipeline_executes_sql_then_visualization() -> None:
 
     state = await executor.run(workflow_input())
 
-    assert registry.names == ["run_sql", "visualize_data"]
+    assert registry.names == ["run_sql"]
     assert llm.requests[0].tool_choice == {
         "type": "function",
         "function": {"name": "run_sql"},
@@ -97,20 +89,7 @@ async def test_fixed_pipeline_executes_sql_then_visualization() -> None:
     assert "structured_question" in run_sql_context
     assert state.stage == "final"
     assert state.result["status"] == "success"
-    assert state.subflow("visualization").status == "success"
-    visualization_cards = [
-        component.rich_component
-        for component in state.ui_components
-        if isinstance(component.rich_component, StatusCardComponent)
-        and component.rich_component.title == "시각화 실행"
-    ]
-    visualization_tasks = [
-        component.rich_component
-        for component in state.ui_components
-        if isinstance(component.rich_component, TaskTrackerUpdateComponent)
-    ]
-    assert [card.status for card in visualization_cards] == ["running", "success"]
-    assert len(visualization_tasks) == 2
+    assert state.result["message"] == "SQL query completed successfully."
 
 
 @pytest.mark.asyncio

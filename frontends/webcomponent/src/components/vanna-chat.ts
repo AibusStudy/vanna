@@ -8,7 +8,6 @@ import './vanna-progress-tracker.js';
 import './rich-card.js';
 import './rich-task-list.js';
 import './rich-progress-bar.js';
-import './plotly-chart.js';
 
 @customElement('vanna-chat')
 export class VannaChat extends LitElement {

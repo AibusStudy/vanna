@@ -12,7 +12,7 @@ class ArtifactComponent(RichComponent):
     type: ComponentType = ComponentType.ARTIFACT
     artifact_id: str = Field(default_factory=lambda: f"artifact_{uuid.uuid4().hex[:8]}")
     content: str  # HTML/SVG/JS content
-    artifact_type: str  # "html", "svg", "visualization", "interactive", "d3", "threejs"
+    artifact_type: str  # "html", "svg", "interactive"
     title: Optional[str] = None
     description: Optional[str] = None
     editable: bool = True

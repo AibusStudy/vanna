@@ -200,7 +200,7 @@ class TestLocalAgentMemory:
 
         await memory.save_tool_usage("Q1", "run_sql", {}, test_context)
         await memory.save_tool_usage("Q2", "run_sql", {}, test_context)
-        await memory.save_tool_usage("Q3", "visualize_data", {}, test_context)
+        await memory.save_tool_usage("Q3", "search_files", {}, test_context)
 
         deleted = await memory.clear_memories(context=test_context, tool_name="run_sql")
 
@@ -219,7 +219,7 @@ class TestLocalAgentMemory:
         await memory.save_tool_usage("Q2", "run_sql", {"sql": "SELECT 2"}, test_context)
         await asyncio.sleep(0.01)
         await memory.save_tool_usage(
-            "Q3", "visualize_data", {"file": "data.csv"}, test_context
+            "Q3", "search_files", {"pattern": "*.py"}, test_context
         )
         await asyncio.sleep(0.01)
         await memory.save_tool_usage("Q4", "run_sql", {"sql": "SELECT 3"}, test_context)
@@ -247,7 +247,7 @@ class TestLocalAgentMemory:
         await memory.save_tool_usage("Q1", "run_sql", {"sql": "SELECT 1"}, test_context)
         await memory.save_tool_usage("Q2", "run_sql", {"sql": "SELECT 2"}, test_context)
         await memory.save_tool_usage(
-            "Q3", "visualize_data", {"file": "data.csv"}, test_context
+            "Q3", "search_files", {"pattern": "*.py"}, test_context
         )
 
         recent = await memory.get_recent_memories(context=test_context, limit=10)

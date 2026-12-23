@@ -51,7 +51,7 @@ export const WithTasks: Story = {
         tracker.addItem('Analyze database schema', 'Examining table structure');
         tracker.addItem('Generate SQL query', 'Based on user request');
         tracker.addItem('Execute query', 'Running against production DB');
-        tracker.addItem('Format results', 'Creating visualization');
+        tracker.addItem('Format results', 'Preparing result table');
 
         // Update first item to in_progress
         const items = tracker.shadowRoot?.querySelectorAll('.progress-item');
@@ -81,7 +81,7 @@ export const WithTasksLight: Story = {
         tracker.addItem('Analyze database schema', 'Examining table structure');
         tracker.addItem('Generate SQL query', 'Based on user request');
         tracker.addItem('Execute query', 'Running against production DB');
-        tracker.addItem('Format results', 'Creating visualization');
+        tracker.addItem('Format results', 'Preparing result table');
 
         // Update first item to in_progress
         const items = tracker.shadowRoot?.querySelectorAll('.progress-item');
@@ -145,7 +145,7 @@ export const WithError: Story = {
         const id1 = tracker.addItem('Parse request', 'Understanding user query');
         const id2 = tracker.addItem('Generate SQL', 'Creating database query');
         const id3 = tracker.addItem('Execute query', 'Running against database');
-        tracker.addItem('Format results', 'Preparing visualization');
+        tracker.addItem('Format results', 'Preparing result table');
 
         tracker.updateItem(id1, 'completed');
         tracker.updateItem(id2, 'completed');
@@ -210,7 +210,7 @@ export const LiveDemo: Story = {
       { text: 'Generate SQL query', detail: 'Converting request to SQL' },
       { text: 'Execute query', detail: 'Running against database' },
       { text: 'Process results', detail: 'Formatting data for display' },
-      { text: 'Generate visualization', detail: 'Creating charts and graphs' }
+      { text: 'Format results', detail: 'Preparing result table' }
     ];
 
     const runDemo = () => {

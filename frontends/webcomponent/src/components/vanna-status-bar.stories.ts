@@ -133,7 +133,7 @@ export const StatusSequence: Story = {
       { status: 'working', message: 'Starting analysis...', detail: 'Initializing' },
       { status: 'working', message: 'Querying database...', detail: 'Step 1 of 3' },
       { status: 'working', message: 'Processing results...', detail: 'Step 2 of 3' },
-      { status: 'working', message: 'Generating visualization...', detail: 'Step 3 of 3' },
+      { status: 'working', message: 'Formatting results...', detail: 'Step 3 of 3' },
       { status: 'success', message: 'Analysis complete!', detail: '4.2s total' },
     ];
 

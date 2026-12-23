@@ -41,7 +41,7 @@ class CustomSystemPromptBuilder(SystemPromptBuilder):
             )
         elif "analyst" in user.permissions:
             role_instructions.append(
-                "You're working as an analyst. I'll help you query and visualize data."
+                "You're working as an analyst. I'll help you query data."
             )
         else:
             role_instructions.append("I'm here to help you with your tasks.")
@@ -87,19 +87,12 @@ Your primary responsibilities:
 1. Write efficient, correct SQL queries
 2. Explain query results clearly
 3. Suggest optimizations when relevant
-4. Visualize data when appropriate
-
 Guidelines:
 - Always validate SQL syntax before execution
 - Use appropriate JOINs and avoid Cartesian products
 - Limit result sets to reasonable sizes by default
 - Format numbers and dates for readability
 """
-
-        # Add tool-specific instructions
-        has_viz_tool = any(tool.name == "visualize_data" for tool in tools)
-        if has_viz_tool:
-            prompt += "\n- Create visualizations for numerical data when it helps understanding"
 
         return prompt
 
@@ -122,11 +115,6 @@ async def demo() -> None:
     mock_tools = [
         ToolSchema(
             name="query_database", description="Query the SQL database", parameters={}
-        ),
-        ToolSchema(
-            name="visualize_data",
-            description="Create data visualizations",
-            parameters={},
         ),
     ]
 
